@@ -35,3 +35,24 @@ pico_add_extra_outputs(lab11_server)
 
 
 add_custom_target(flash_server picotool load -f $<TARGET_FILE:lab11_server> DEPENDS lab11_server)
+
+# Flash lab11_server onto the target Pico W through the debug probe (a second Pico running
+# debugprobe firmware, wired over SWD). Use this instead of flash_server when the probe is the
+# board plugged into USB: picotool would write to the probe and wipe its firmware.
+#   cmake --build build --target openocd_flash
+# OPENOCD_PATH (env var or -D) is only needed if openocd can't find its scripts on its own.
+find_program(OPENOCD openocd REQUIRED)
+if(NOT OPENOCD_PATH AND DEFINED ENV{OPENOCD_PATH})
+  set(OPENOCD_PATH $ENV{OPENOCD_PATH})
+endif()
+if(OPENOCD_PATH)
+  set(OPENOCD_SEARCH -s ${OPENOCD_PATH})
+endif()
+add_custom_target(openocd_flash
+  ${OPENOCD} ${OPENOCD_SEARCH}
+    -f interface/cmsis-dap.cfg -f target/rp2040.cfg
+    -c "adapter speed 5000"
+    -c "program $<TARGET_FILE:lab11_server> verify reset exit"
+  DEPENDS lab11_server
+  COMMENT "Flashing lab11_server through the debug probe"
+  VERBATIM)
