@@ -55,6 +55,7 @@
 #include "gatt_counter.h"
 #include "btstack.h"
 #include "ble/gatt-service/battery_service_server.h"
+#include "temp_sense.h"
 
 #define HEARTBEAT_PERIOD_MS 1000
 
@@ -109,6 +110,9 @@ static void le_counter_setup(void){
 
     // setup battery service
     battery_service_server_init(battery);
+
+    // setup the internal temp sensor (adc channel 4)
+    temperature_setup();
 
     // setup advertisements
     uint16_t adv_int_min = 0x0030;
@@ -222,6 +226,11 @@ static uint16_t att_read_callback(hci_con_handle_t connection_handle, uint16_t a
 
     if (att_handle == ATT_CHARACTERISTIC_0000FF11_0000_1000_8000_00805F9B34FB_01_VALUE_HANDLE){
         return att_read_callback_handle_blob((const uint8_t *)counter_string, counter_string_len, offset, buffer, buffer_size);
+    }
+    if (att_handle == ATT_CHARACTERISTIC_ORG_BLUETOOTH_CHARACTERISTIC_TEMPERATURE_01_VALUE_HANDLE){
+        // 0x2A6E is a sint16 in hundredths of a degree C, sent little endian
+        int16_t centi_c = (int16_t)(temperature_poll() * 100.0f);
+        return att_read_callback_handle_little_endian_16((uint16_t)centi_c, offset, buffer, buffer_size);
     }
     return 0;
 }
