@@ -228,9 +228,22 @@ static uint16_t att_read_callback(hci_con_handle_t connection_handle, uint16_t a
         return att_read_callback_handle_blob((const uint8_t *)counter_string, counter_string_len, offset, buffer, buffer_size);
     }
     if (att_handle == ATT_CHARACTERISTIC_ORG_BLUETOOTH_CHARACTERISTIC_TEMPERATURE_01_VALUE_HANDLE){
-        // 0x2A6E is a sint16 in hundredths of a degree C, sent little endian
+        // send the raw float bytes with a union (4 bytes, IEEE-754, little endian)
+        // the CHARACTERISTIC_FORMAT in gatt_counter.gatt is set to float32 to match
+        // note 0x2A6E is supposed to be a sint16, so apps that decode it (nRF Connect) will read this wrong
+        union {
+            float raw;
+            uint8_t bytes[4];
+        } u;
+        u.raw = temperature_poll();
+        return att_read_callback_handle_blob(u.bytes, sizeof(u.bytes), offset, buffer, buffer_size);
+
+        /* other option: 0x2A6E as a sint16 in hundredths of a degree C, sent little endian.
+         * if you use this, comment out the union above and change the CHARACTERISTIC_FORMAT
+         * in gatt_counter.gatt back to sint16: CHARACTERISTIC_FORMAT, temp_format, 0E, FE, 272F, 01, 0000
         int16_t centi_c = (int16_t)(temperature_poll() * 100.0f);
         return att_read_callback_handle_little_endian_16((uint16_t)centi_c, offset, buffer, buffer_size);
+        */
     }
     return 0;
 }
