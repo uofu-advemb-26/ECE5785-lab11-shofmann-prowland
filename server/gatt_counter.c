@@ -55,6 +55,7 @@
 #include "gatt_counter.h"
 #include "btstack.h"
 #include "ble/gatt-service/battery_service_server.h"
+#include "temp_sense.h"
 
 #define HEARTBEAT_PERIOD_MS 1000
 
@@ -91,7 +92,7 @@ const uint8_t adv_data[] = {
     // Flags general discoverable
     0x02, BLUETOOTH_DATA_TYPE_FLAGS, APP_AD_FLAGS,
     // Name
-    17, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'P', 'a', 'r', 'k', 'e', 'r', '\'', 's', ' ', 'W', 'i', 'r', 'e', 'l', 'e', 's', 's',
+    18, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'P', 'a', 'r', 'k', 'e', 'r', '\'', 's', ' ', 'W', 'i', 'r', 'e', 'l', 'e', 's', 's',
     // Incomplete List of 16-bit Service Class UUIDs -- FF10 - only valid for testing!
     0x03, BLUETOOTH_DATA_TYPE_INCOMPLETE_LIST_OF_16_BIT_SERVICE_CLASS_UUIDS, 0x10, 0xff,
 };
@@ -109,6 +110,9 @@ static void le_counter_setup(void){
 
     // setup battery service
     battery_service_server_init(battery);
+
+    // setup the internal temp sensor (adc channel 4)
+    temperature_setup();
 
     // setup advertisements
     uint16_t adv_int_min = 0x0030;
@@ -222,6 +226,24 @@ static uint16_t att_read_callback(hci_con_handle_t connection_handle, uint16_t a
 
     if (att_handle == ATT_CHARACTERISTIC_0000FF11_0000_1000_8000_00805F9B34FB_01_VALUE_HANDLE){
         return att_read_callback_handle_blob((const uint8_t *)counter_string, counter_string_len, offset, buffer, buffer_size);
+    }
+    if (att_handle == ATT_CHARACTERISTIC_ORG_BLUETOOTH_CHARACTERISTIC_TEMPERATURE_01_VALUE_HANDLE){
+        // 0x2A6E is a sint16 in hundredths of a degree C, sent little endian
+        int16_t centi_c = (int16_t)(temperature_poll() * 100.0f);
+        return att_read_callback_handle_little_endian_16((uint16_t)centi_c, offset, buffer, buffer_size);
+
+        /* other option: send the raw float bytes with a union (4 bytes, IEEE-754, little endian).
+         * if you use this, comment out the 3 lines above and change the CHARACTERISTIC_FORMAT
+         * in gatt_counter.gatt to float32: CHARACTERISTIC_FORMAT, temp_format, 14, 00, 272F, 01, 0000
+         * note 0x2A6E is supposed to be a sint16, so apps that decode it (nRF Connect) will read this wrong,
+         * and LightBlue has no float view (it shows the bits as a uint32, e.g. 1102242120 = 22.36)
+        union {
+            float raw;
+            uint8_t bytes[4];
+        } u;
+        u.raw = temperature_poll();
+        return att_read_callback_handle_blob(u.bytes, sizeof(u.bytes), offset, buffer, buffer_size);
+        */
     }
     return 0;
 }
